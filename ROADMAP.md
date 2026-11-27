@@ -3,7 +3,6 @@
 ## Using it
 
 - [ ] Install it on both phones: the real map is hosted now, so add it to the home screen and check the layout on a real device (iPhone status bar, tap sizes)
-- [ ] Near me: sort the list by distance from where you are, with a "you are here" dot on the map
 
 ## Data quality
 
@@ -18,7 +17,6 @@
 ## Keeping it running
 
 - [ ] Off-server backups: a nightly copy of the database and Muse's uploads somewhere outside Fly, plus a "download my data" button. Right now Fly's daily volume snapshots (kept 5 days) are the only backup
-- [ ] Muse upload alerts: notice when an end-of-day upload fails or stops arriving (the map's "Last import" line turns red on a failure, but nobody may look)
 
 ## Ideas
 
@@ -30,7 +28,8 @@
 
 ## Someday
 
-- [ ] Trip extras: start and end dates (past trips below upcoming ones), a hotel pin with the list sorted by distance from it (pairs with Near me), plan by day (Day 1, Day 2… with a per-day list), per-region food tags (in Tokyo nearly everything is "Japanese")
+- [ ] Near me (on hold: not wanted for now, for privacy): sort the list by distance from where you are, with a "you are here" dot on the map
+- [ ] Trip extras: start and end dates (past trips below upcoming ones), a hotel pin with the list sorted by distance from it (no live location needed), plan by day (Day 1, Day 2… with a per-day list), per-region food tags (in Tokyo nearly everything is "Japanese")
 
 ## Done
 
@@ -51,4 +50,5 @@
 - [x] Calmer, map-first design: the map fills the screen, the list and each place live in a bottom sheet, filters in one sheet, the review queue and import status in the account menu, color only for status, one drawn icon set
 - [x] Trips: a map per trip beyond the Bay Area, made by typing a city, filled from the Muse file of that trip's Instagram collection (imported in the app, or uploaded by Muse to the trip's own address), with a switcher; the Bay Area is the home trip
 - [x] Live sync: an open map picks up the other phone's changes and Muse's uploads within about 10 seconds (and right away when you come back to the app), keeping filters, the map view, an open popup and a half-typed note
+- [x] Muse upload alerts: a Discord message when an upload fails, comes with a wrong token, or stops arriving for a week
 - [x] CI/CD: every push runs the backend tests, the frontend typecheck and a Docker build; passing pushes to main deploy the demo, and the real map deploys with one click

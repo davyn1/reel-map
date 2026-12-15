@@ -1,0 +1,77 @@
+# Copies the hosted map's backup into a private repo every night, so the data lives somewhere
+# besides Fly's volume (whose snapshots are kept only 5 days). Each night is one commit there,
+# so the private repo's history is the history of backups; nothing changes on nights with no edits.
+#
+# Repository secrets (none of them are in this public repo):
+#   YUMS_MAP_URL            the map's address (also used by wake.yml)
+#   FOOD_MAP_BACKUP_TOKEN   the same value as the Fly secret of that name (GET /api/backup)
+#   BACKUP_REPO             the private repo, as owner/name
+#   BACKUP_DEPLOY_KEY       private half of an SSH deploy key with write access to BACKUP_REPO only
+# Without them (e.g. in a fork) the job does nothing. Setup steps: docs/setup.md, "Backups".
+#
+# This repo is public, so its Actions logs are too: every step stays quiet about the contents.
+name: Back up the map
+
+on:
+  schedule:
+    - cron: "37 11 * * *" # daily, around 3–4am Pacific
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      MAP_URL: ${{ secrets.YUMS_MAP_URL }}
+      BACKUP_TOKEN: ${{ secrets.FOOD_MAP_BACKUP_TOKEN }}
+      BACKUP_REPO: ${{ secrets.BACKUP_REPO }}
+      DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+    steps:
+      - name: Check the backup is set up
+        id: setup
+        run: |
+          if [ -z "$MAP_URL" ] || [ -z "$BACKUP_TOKEN" ] || [ -z "$BACKUP_REPO" ] || [ -z "$DEPLOY_KEY" ]; then
+            echo "Backup secrets aren't all set; nothing to back up."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the private backup repo
+        if: steps.setup.outputs.ready == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ secrets.BACKUP_REPO }}
+          ssh-key: ${{ secrets.BACKUP_DEPLOY_KEY }}
+          path: backups
+
+      - name: Download the backup
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          # The map sleeps when idle; the first request wakes it, hence the retries.
+          curl --fail --silent --show-error --max-time 120 --retry 4 --retry-delay 20 --retry-all-errors \
+            -H "Authorization: Bearer $BACKUP_TOKEN" -o "$RUNNER_TEMP/backup.zip" "$MAP_URL/api/backup"
+          # Replace everything but git's own folder and a README, then unpack the new copy.
+          find backups -mindepth 1 -maxdepth 1 ! -name .git ! -name README.md -exec rm -rf {} +
+          unzip -q "$RUNNER_TEMP/backup.zip" -d backups
+          rm "$RUNNER_TEMP/backup.zip"
+
+      - name: Commit it if anything changed
+        if: steps.setup.outputs.ready == 'true'
+        working-directory: backups
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes since the last backup."
+          else
+            git commit -q -m "Backup $(date -u +%Y-%m-%d)"
+            git push -q
+            echo "Backup committed."
+          fi

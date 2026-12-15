@@ -120,6 +120,12 @@ function AccountMenu({
             </a>
           )}
           {lastImport && <p className={`menu-note${failed ? " failed" : ""}`}>{importLine(lastImport)}</p>}
+          {!demo && (
+            // The server names the file (yums-backup-<date>.zip) and checks the login cookie.
+            <a role="menuitem" className="menu-item" href="/api/backup" download onClick={() => setOpen(false)}>
+              Download a backup
+            </a>
+          )}
           {demo && (
             <p className="menu-note">
               Demo with made-up places ·{" "}

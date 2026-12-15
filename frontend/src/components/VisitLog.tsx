@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FriendVisit, Place, VisitUpdate } from "../api";
-import { CheckIcon, StarIcon } from "./Icons";
+import { BookmarkIcon, CheckIcon, StarIcon } from "./Icons";
 
 /** "★ 4" in gold: a compact rating for list rows and friend lines. */
 export function Rating({ value }: { value: number | null }) {
@@ -46,7 +46,7 @@ export function FavoriteButton({ place, onUpdate }: { place: Place; onUpdate: (u
       aria-label={place.favorite ? "Want to go (tap to remove)" : "Want to go"}
       title={place.favorite ? "Remove from want to go" : "Want to go"}
     >
-      <StarIcon size={22} filled={place.favorite} />
+      <BookmarkIcon size={22} filled={place.favorite} />
     </button>
   );
 }

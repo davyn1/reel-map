@@ -1,5 +1,5 @@
 /* Yums Map. Quiet on purpose: near-black neutrals, and color only where it means something.
-   coral = to try, teal = been here, gold = want to go (the star), amber = needs a look, red = errors.
+   coral = to try, teal = been here, gold = want to go (the bookmark; stars are only ratings), amber = needs a look, red = errors.
    Actions and links are off-white. Pills are for toggle chips only; everything else has small corners. */
 :root {
   --bg: #121212;
@@ -185,7 +185,7 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .pin.approx { background: rgba(24, 24, 24, 0.85); border: 2px dashed var(--todo); }
 .pin.approx.visited { border-color: var(--visited); }
 .pin.selected { box-shadow: 0 0 0 3px var(--text), 0 3px 10px rgba(0, 0, 0, 0.6); }
-.pin-star { position: absolute; top: -7px; right: -8px; line-height: 0; color: var(--fav); }
+.pin-fav { position: absolute; top: -7px; right: -7px; line-height: 0; color: var(--fav); }
 
 /* cluster bubbles (react-leaflet-cluster) */
 .cluster-icon { background: none; border: none; }
@@ -275,7 +275,16 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .place-icon.approx.visited { border-color: var(--visited); }
 .row-text { display: grid; gap: 2px; min-width: 0; }
 .row-name { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 600; line-height: 1.3; }
+.row-name-text { min-width: 0; }
 .row-fav { flex: none; color: var(--fav); }
+/* "New": put on the map in the last week. Neutral, so color keeps meaning status. */
+.new-tag {
+  flex: none; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 4px;
+  border: 1px solid var(--line-strong); color: var(--text); font-size: var(--fs-xs); font-weight: 600; line-height: 18px;
+}
+/* The filters that are on, over the list; tap one to turn it off. */
+.active-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.chip.removable { gap: 6px; padding-right: 10px; }
 .row-dish { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-meta { color: var(--muted); font-size: var(--fs-sm); }
 .rating { display: inline-flex; align-items: center; gap: 3px; color: var(--fav); font-weight: 600; vertical-align: -1px; }
@@ -291,8 +300,15 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 /* place view */
 .place-view { display: grid; gap: 18px; padding-top: 2px; }
 .place-heading { display: grid; gap: 4px; }
-.place-name { margin: 0; font-size: var(--fs-lg); font-weight: 650; line-height: 1.25; }
-.place-meta { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.place-bar { justify-content: flex-start; gap: 4px; }
+.back-icon { flex: none; margin-left: -10px; border-color: transparent; background: none; }
+/* The place's name, in the sheet header so it never scrolls away; two lines at most. */
+.place-title {
+  flex: 1; min-width: 0; font-size: var(--fs-md); font-weight: 650; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.place-meta { margin: 0; color: var(--muted); font-size: var(--fs-sm); display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.place-where { margin: 4px 0 0; display: grid; gap: 2px; font-size: var(--fs-sm); color: var(--text); overflow-wrap: anywhere; }
 .place-dish { margin: 4px 0 0; color: var(--text); }
 .picked { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .picked .link-btn { min-height: 32px; }
@@ -391,6 +407,10 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .filter-group legend, .legend-like { padding: 0; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
 .legend-like { margin-bottom: 0; }
 .filter-group select { width: 100%; }
+.pin-legend ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; font-size: var(--fs-sm); }
+.pin-legend li { display: flex; align-items: center; gap: 10px; }
+.legend-dot { width: 18px; height: 18px; }
+.legend-mark { width: 18px; }
 .filters-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .filters-actions .primary { flex: 1; max-width: 240px; }
 

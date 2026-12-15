@@ -6,7 +6,7 @@ import type { LatLngBoundsExpression, Marker as LeafletMarker, MarkerClusterGrou
 import { api, type Place, type Stats, type Trip, type VisitUpdate } from "../api";
 import { MinimalBasemap } from "../basemap";
 import BottomSheet, { snapHeights, type Snap } from "../components/BottomSheet";
-import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, DiceIcon, DirectionsIcon, FilterIcon, PlusIcon, SearchIcon, StarIcon } from "../components/Icons";
+import { BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CloseIcon, DiceIcon, DirectionsIcon, FilterIcon, PlusIcon, SearchIcon } from "../components/Icons";
 import { ImportForm, NewTripForm, TripsList, tripBounds, tripCenter } from "../components/Trips";
 import { TagEditor } from "../components/TagEditor";
 import { BeenButton, FavoriteButton, FriendLines, Rating, VisitDetails } from "../components/VisitLog";
@@ -19,13 +19,14 @@ const NO_CLUSTER_ZOOM = 14;
 // The food-type row floats this tall over the map's top edge.
 const CHIP_ROW = 52;
 
-type Status = "all" | "todo" | "visited" | "favorites" | "both";
+type Status = "all" | "todo" | "new" | "visited" | "favorites" | "both";
 type Accuracy = "any" | "exact" | "approx";
-type SortKey = "number" | "rating" | "recent" | "favorites";
+type SortKey = "number" | "newest" | "rating" | "recent" | "favorites";
 type Mode = "list" | "place" | "filters" | "trips" | "new-trip" | "import";
 
 const SORTS: [SortKey, string][] = [
   ["number", "Order saved"],
+  ["newest", "Newest first"],
   ["favorites", "Want to go first"],
   ["rating", "Top rated"],
   ["recent", "Recently visited"],
@@ -34,12 +35,24 @@ const SORTS: [SortKey, string][] = [
 function matchesStatus(place: Place, status: Status): boolean {
   switch (status) {
     case "todo": return !place.visited;
+    case "new": return place.is_new;
     case "visited": return place.visited;
     case "favorites": return place.favorite;
     case "both": return place.favorite && place.others.some((o) => o.favorite);
     default: return true;
   }
 }
+
+// How each filter reads on the chips that name it over the list.
+const STATUS_LABELS: Record<Status, string> = {
+  all: "Everything",
+  todo: "To try",
+  new: "New",
+  visited: "Been here",
+  favorites: "Want to go",
+  both: "Both want to go",
+};
+const ACCURACY_LABELS: Record<Accuracy, string> = { any: "Any pin", exact: "Exact address", approx: "Approximate pins" };
 
 function matchesAccuracy(place: Place, accuracy: Accuracy): boolean {
   if (accuracy === "exact") return !place.is_approximate;
@@ -67,6 +80,7 @@ type Numbered = { place: Place; number: number };
 
 function sortBy(items: Numbered[], key: SortKey): Numbered[] {
   const out = [...items];
+  if (key === "newest") out.sort((a, b) => b.number - a.number);
   if (key === "favorites") out.sort((a, b) => Number(b.place.favorite) - Number(a.place.favorite) || a.number - b.number);
   if (key === "rating") out.sort((a, b) => (b.place.rating ?? 0) - (a.place.rating ?? 0) || a.number - b.number);
   if (key === "recent")
@@ -191,6 +205,41 @@ function Segmented<T extends string>({
   );
 }
 
+/** Put on the map in the last week (by someone else or by Muse). */
+function NewTag() {
+  return (
+    <span className="new-tag" title="Added in the last week">
+      New
+    </span>
+  );
+}
+
+/** What the colors and marks on pins and list rows mean, at the bottom of the filters. */
+function PinLegend() {
+  return (
+    <section className="pin-legend" aria-label="What the pins mean">
+      <span className="legend-like">What the pins mean</span>
+      <ul>
+        <li>
+          <span className="place-icon todo legend-dot" aria-hidden="true" /> To try
+        </li>
+        <li>
+          <span className="place-icon visited legend-dot" aria-hidden="true" /> Been here
+        </li>
+        <li>
+          <span className="place-icon todo approx legend-dot" aria-hidden="true" /> Approximate pin: a pop-up or a city-level spot
+        </li>
+        <li>
+          <BookmarkIcon size={18} filled className="row-fav legend-mark" /> Want to go
+        </li>
+        <li>
+          <NewTag /> Added in the last week
+        </li>
+      </ul>
+    </section>
+  );
+}
+
 function PlaceView({
   place,
   allTags,
@@ -223,10 +272,23 @@ function PlaceView({
           </button>
         </p>
       )}
+      {/* The name is in the sheet's header, so it stays in view while this scrolls. */}
       <div className="place-heading">
-        <h2 className="place-name">{place.name}</h2>
-        {meta && <p className="place-meta">{meta}</p>}
+        {(meta || place.is_new) && (
+          <p className="place-meta">
+            {place.is_new && <NewTag />}
+            {meta}
+          </p>
+        )}
         {caption && <p className="place-dish">{caption}</p>}
+        {(place.address || place.is_approximate) && (
+          <p className="place-where">
+            {place.address && <span>{place.address}</span>}
+            {place.is_approximate && (
+              <span className="muted approx-note">Approximate pin: a pop-up, home cook or city-level spot.</span>
+            )}
+          </p>
+        )}
       </div>
 
       <div className="place-actions">
@@ -265,17 +327,6 @@ function PlaceView({
             );
           })}
         </dd>
-        {(place.address || place.is_approximate) && (
-          <>
-            <dt>Where</dt>
-            <dd>
-              {place.address && <span>{place.address}</span>}
-              {place.is_approximate && (
-                <span className="muted approx-note">Approximate pin: a pop-up, home cook or city-level spot.</span>
-              )}
-            </dd>
-          </>
-        )}
       </dl>
 
       <button type="button" className="link-btn danger remove-btn" onClick={onRemove}>
@@ -416,6 +467,14 @@ export default function MapPage({
   const selected = places?.find((p) => p.id === selectedId) ?? null;
   const filterCount = Number(status !== "all") + Number(accuracy !== "any") + Number(city !== "") + Number(sort !== "number");
   const narrowed = shown.length !== (places?.length ?? 0);
+  const newCount = useMemo(() => (places ?? []).filter((p) => p.is_new).length, [places]);
+  // The filters that are on, named, each with a way to turn it off. Search and food type already
+  // show in the top bar and the food row.
+  const activeFilters: [string, () => void][] = [];
+  if (status !== "all") activeFilters.push([STATUS_LABELS[status], () => setStatus("all")]);
+  if (accuracy !== "any") activeFilters.push([ACCURACY_LABELS[accuracy], () => setAccuracy("any")]);
+  if (city) activeFilters.push([city, () => setCity("")]);
+  if (sort !== "number") activeFilters.push([SORTS.find(([k]) => k === sort)?.[1] ?? sort, () => setSort("number")]);
 
   // A place that vanished (removed here or on the other phone) closes its view.
   useEffect(() => {
@@ -569,11 +628,11 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
   let sheetBody: React.ReactNode;
   if (mode === "place" && selected) {
     sheetHeader = (
-      <div className="sheet-bar">
-        <button type="button" className="back-btn" onClick={backToList}>
-          <ChevronLeftIcon size={20} />
-          Places
+      <div className="sheet-bar place-bar">
+        <button type="button" className="icon-btn back-icon" onClick={backToList} aria-label="Back to places" title="Back to places">
+          <ChevronLeftIcon size={22} />
         </button>
+        <h2 className="sheet-title place-title">{selected.name}</h2>
         <FavoriteButton place={selected} onUpdate={(u) => update(selected.id, u)} />
       </div>
     );
@@ -670,6 +729,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
           options={[
             ["all", "Everything"],
             ["todo", "To try"],
+            ...(newCount > 0 || status === "new" ? [["new", "New", newCount] as [Status, string, number]] : []),
             ["visited", "Been here", stats?.visited],
             ["favorites", "Want to go", stats?.favorites],
             ["both", "Both want to go"],
@@ -706,6 +766,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
             ))}
           </select>
         </label>
+        <PinLegend />
         <div className="filters-actions">
           <button type="button" className="link-btn" onClick={clearFilters} disabled={filterCount === 0 && !q && !tag}>
             Clear all
@@ -747,6 +808,16 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
     sheetBody = (
       <>
         {demo && <p className="demo-note">Demo with made-up places. Changes reset later.</p>}
+        {activeFilters.length > 0 && (
+          <div className="active-filters" role="group" aria-label="Filters on">
+            {activeFilters.map(([label, clear]) => (
+              <button key={label} type="button" className="chip on removable" onClick={clear} aria-label={`Turn off ${label}`}>
+                {label}
+                <CloseIcon size={14} />
+              </button>
+            ))}
+          </div>
+        )}
         {places && places.length === 0 && (
           <div className="empty">
             <p>Nothing in {trip.name} yet. Import the Muse file for its collection, or add places by hand.</p>
@@ -788,8 +859,9 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
                   </span>
                   <span className="row-text">
                     <span className="row-name">
-                      {place.name}
-                      {place.favorite && <StarIcon size={14} filled className="row-fav" />}
+                      <span className="row-name-text">{place.name}</span>
+                      {place.is_new && <NewTag />}
+                      {place.favorite && <BookmarkIcon size={15} filled className="row-fav" />}
                     </span>
                     {caption && <span className="row-dish">{caption}</span>}
                     <span className="row-meta">

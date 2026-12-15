@@ -123,6 +123,7 @@ export interface Place {
   rating: number | null; // 1-5
   notes: string | null;
   favorite: boolean;
+  is_new: boolean; // put on the map in the last week, not by you
   others: FriendVisit[]; // the other person's log for this place (friend mode)
   reels: ReelBrief[];
 }

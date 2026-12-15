@@ -59,8 +59,16 @@ export const StarIcon = ({ filled = false, ...p }: Props & { filled?: boolean })
     <path d={STAR} />
   </Svg>
 );
-/** The star as markup, for Leaflet's HTML pin icons. */
-export const STAR_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="${STAR}" fill="currentColor" stroke="#121212" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
+
+/** Want to go. A bookmark, not a star: stars are only ever a rating. */
+const BOOKMARK = "M7 3.8h10a1 1 0 0 1 1 1v15.4l-6-4.1-6 4.1V4.8a1 1 0 0 1 1-1z";
+export const BookmarkIcon = ({ filled = false, ...p }: Props & { filled?: boolean }) => (
+  <Svg {...p} filled={filled}>
+    <path d={BOOKMARK} />
+  </Svg>
+);
+/** The bookmark as markup, for Leaflet's HTML pin icons. */
+export const BOOKMARK_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="${BOOKMARK}" fill="currentColor" stroke="#121212" stroke-width="1.75" stroke-linejoin="round"/></svg>`;
 
 export const CheckIcon = (p: Props) => (
   <Svg {...p}>

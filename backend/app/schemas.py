@@ -65,6 +65,7 @@ class PlaceOut(BaseModel):
     rating: int | None
     notes: str | None
     favorite: bool
+    is_new: bool  # put on the map in the last few days (not by the person asking); see places.NEW_DAYS
     others: list[FriendVisitOut]
     reels: list[ReelBrief]
 

@@ -27,7 +27,8 @@ def init_db(bind=engine) -> None:
 # here and added in place, so an existing food_map.db keeps its data.
 _ADDED_COLUMNS = {
     "visits": {"favorite": "BOOLEAN NOT NULL DEFAULT 0"},
-    "places": {"tags_override": "JSON", "removed": "BOOLEAN NOT NULL DEFAULT 0", "trip_id": "INTEGER REFERENCES trips(id)"},
+    "places": {"tags_override": "JSON", "removed": "BOOLEAN NOT NULL DEFAULT 0", "trip_id": "INTEGER REFERENCES trips(id)",
+               "created_at": "DATETIME"},
     "reels": {"added_by": "VARCHAR", "trip_id": "INTEGER REFERENCES trips(id)"},
 }
 

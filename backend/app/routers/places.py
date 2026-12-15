@@ -2,7 +2,7 @@ import math
 import re
 import uuid
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -14,7 +14,7 @@ from app.db import get_session
 from app.maps_link import google_maps_url
 from app.importer.matching import MIN_MERGE_NAME_SCORE, name_score
 from app.importer.parse import normalize_post_url
-from app.models import Place, Reel, Trip, User, Visit
+from app.models import Place, Reel, Trip, User, Visit, utcnow
 from app.schemas import CreatePlaceIn, FriendVisitOut, PlaceOut, ReelBrief, RemovedIn, TagsIn, VisitIn
 from app.tags import TAG_ORDER, place_tags, sort_tags
 
@@ -35,6 +35,18 @@ def place_city(place: Place) -> str | None:
 
 def display_names(session: Session) -> dict[str, str]:
     return {u.username: u.display_name for u in session.scalars(select(User))}
+
+
+# A place counts as new for this long after it was put on the map. A week matches how often Muse
+# uploads (only on days with new saves) and the quiet alert's window.
+NEW_DAYS = 7
+
+
+def is_new(place: Place, me: str) -> bool:
+    """Put on the map in the last NEW_DAYS days, and not added by hand by `me` (that's not news to them)."""
+    if place.created_at is None or place.created_at < utcnow() - timedelta(days=NEW_DAYS):
+        return False
+    return not any(r.source_file == "manual" and r.added_by == me for r in place.reels)
 
 
 def place_out(place: Place, me: str, names: dict[str, str]) -> PlaceOut:
@@ -64,6 +76,7 @@ def place_out(place: Place, me: str, names: dict[str, str]) -> PlaceOut:
         rating=visit.rating if visit else None,
         notes=visit.notes if visit else None,
         favorite=bool(visit and visit.favorite),
+        is_new=is_new(place, me),
         others=others,
         reels=[
             ReelBrief(id=r.id, post_url=r.post_url, posted_by=r.posted_by, dish=r.dish, status=r.status,

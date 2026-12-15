@@ -55,6 +55,9 @@ _VISITS = [
     ("Sushi Hanabi Ginza", FRIEND_USERNAME, {"favorite": True}),
 ]
 
+# Shown with the "New" badge; every other sample place reads as saved a month ago.
+_NEW_PLACES = {"Emery Smokehouse BBQ", "Walnut Creek Gelato Lab", "Midnight Mandu Pop-Up", "Yanaka Taiyaki Stand"}
+
 
 def reset(bind=engine) -> None:
     """Wipe the demo database and fill it with the sample data."""
@@ -70,6 +73,9 @@ def reset(bind=engine) -> None:
         # Nobody logs in as the friend; a random password keeps it that way.
         add_user(session, FRIEND_USERNAME, "Sam", os.urandom(24).hex())
         places = {p.name: p for p in session.scalars(select(Place))}
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        for place in places.values():
+            place.created_at = now - (timedelta(hours=6) if place.name in _NEW_PLACES else timedelta(days=30))
         for name, user, fields in _VISITS:
             fields = dict(fields)
             days_ago = fields.pop("days_ago", None)

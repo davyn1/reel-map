@@ -1,9 +1,14 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Integer, String, Table, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+
+
+def utcnow() -> datetime:
+    """Now in UTC, without tzinfo (SQLite stores naive datetimes)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 # Extra spots for multi-spot reels. reels.place_id stays the reel's main (pinned) place.
 reel_extra_places = Table(
@@ -49,6 +54,9 @@ class Place(Base):
     # Removed from the map by hand (e.g. unsaved on Instagram). Hidden, not deleted: its reels stay
     # linked so later imports skip them, and its log and tags are kept in case it's brought back.
     removed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # When it was first put on the map (UTC), for the "New" badge. None for places from before this
+    # column existed and for places brought back by a restore, which aren't news.
+    created_at: Mapped[datetime | None] = mapped_column(DateTime, default=utcnow)
 
     trip: Mapped[Trip | None] = relationship()
     reels: Mapped[list["Reel"]] = relationship(back_populates="place")

@@ -89,3 +89,11 @@ def test_demo_login_is_never_locked_out(demo_db):
 def test_uploads_are_off_in_the_demo(demo_db):
     res = demo_login().post("/api/import", content=json.dumps([]), headers={"Content-Type": "application/json"})
     assert res.status_code == 403
+
+
+def test_a_few_sample_places_are_new(demo_db):
+    c = demo_login()
+    home = {p["name"] for p in c.get("/api/places").json() if p["is_new"]}
+    everywhere = {p["name"] for p in c.get("/api/places", params={"trip": "all"}).json() if p["is_new"]}
+    assert home == demo._NEW_PLACES - {"Yanaka Taiyaki Stand"}
+    assert everywhere == demo._NEW_PLACES

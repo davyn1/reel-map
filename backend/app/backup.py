@@ -177,7 +177,8 @@ def restore_log(session: Session, data: dict, v1_user: str = LEGACY_USER) -> tup
             continue  # already there (e.g. restoring onto the same database)
         trip = (trips_mod.by_slug(session, m["trip"]) if m.get("trip") else None) or home
         place = Place(name=m["name"], lat=m["lat"], lng=m["lng"], address=m.get("address"),
-                      is_approximate=bool(m.get("is_approximate")), trip=trip)
+                      is_approximate=bool(m.get("is_approximate")), trip=trip,
+                      created_at=None)  # back from a backup, not new
         session.add(place)
         session.add(Reel(post_url=m["post_url"], venue_raw=m["name"], address_raw=m.get("address"), lat_raw=m["lat"],
                          lng_raw=m["lng"], place=place, status="matched", flags=[], source_file="manual",

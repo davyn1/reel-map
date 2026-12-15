@@ -22,18 +22,20 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 | Upload endpoint for Muse (`POST /api/import`), with a history of import runs | `backend/app/routers/imports.py` |
 | Trips: maps beyond the Bay Area (Bay Area = home), each with its own area and places; a switcher in the sheet; new trip by city search (OpenStreetMap); per-trip import of a Muse file (picked or pasted) or Muse uploads to `/api/import?trip=<slug>`; rename, delete when empty | `backend/app/trips.py`, `backend/app/routers/trips.py`, `backend/app/importer/run.py`, `frontend/src/components/Trips.tsx`, `frontend/src/App.tsx`, `frontend/src/pages/MapPage.tsx` |
 | Full-screen map with clustered pins, food-type icons, and fanned-out pins that share coordinates | `frontend/src/pages/MapPage.tsx`, `frontend/src/mapUtils.ts`, `frontend/src/basemap.tsx` |
-| Bottom sheet holding the list, each place's view and the filters (peek / half / full; drag, flick or tap) | `frontend/src/components/BottomSheet.tsx`, `frontend/src/pages/MapPage.tsx` |
-| Search, food-type chips, a filter sheet (status, pin accuracy, city, sort), "Pick for me" | `frontend/src/pages/MapPage.tsx` |
+| Bottom sheet holding the list, each place's view (its name in the sheet's header, so it stays in view; the address under it) and the filters (peek / half / full; drag, flick or tap) | `frontend/src/components/BottomSheet.tsx`, `frontend/src/pages/MapPage.tsx` |
+| Search, food-type chips, a filter sheet (status incl. New, pin accuracy, city, sort incl. newest first) with a pin legend, chips over the list naming the filters that are on (tap to turn one off), "Pick for me" | `frontend/src/pages/MapPage.tsx` |
+| "New" tag on places put on the map in the last 7 days (not on ones you added yourself), on list rows and the place view | `backend/app/models.py` (`places.created_at`), `backend/app/routers/places.py`, `frontend/src/pages/MapPage.tsx` |
 | Food tags computed from keywords, with hand editing | `backend/app/tags.py`, `frontend/src/components/TagEditor.tsx` |
-| Visit log: been here, 1–5 rating, visit date, notes, want to go (star); the other person's log shown alongside | `backend/app/routers/places.py`, `frontend/src/components/VisitLog.tsx` |
+| Visit log: been here, 1–5 rating (stars), visit date, notes, want to go (a bookmark, also on pins); the other person's log shown alongside | `backend/app/routers/places.py`, `frontend/src/components/VisitLog.tsx` |
 | Add a place by hand (tap the map, your location or coordinates), with duplicate warnings | `backend/app/routers/places.py`, `frontend/src/pages/AddPlacePage.tsx`, `frontend/src/components/PinPicker.tsx` |
 | Remove a place from the map, with Undo; later imports don't bring it back | `backend/app/routers/places.py`, `frontend/src/pages/MapPage.tsx` |
 | Live sync: an open app polls a change counter every 10 s while on screen (and at once on return) and re-fetches places, the counts, the last import and the review queue only when it moved, keeping filters, the map view, the open place and a half-typed note; it also notices a newer app build and offers "New version · Reload" | `backend/app/sync.py`, `backend/app/routers/version.py`, `frontend/src/liveSync.ts`, `frontend/src/pages/MapPage.tsx`, `frontend/src/App.tsx`, `frontend/src/pages/ReviewPage.tsx` |
 | Review queue for reels that couldn't be placed: fix, add extra spots, or reject | `backend/app/routers/reels.py`, `frontend/src/pages/ReviewPage.tsx` |
 | Directions per place (a Google Maps link) | `backend/app/maps_link.py` |
-| Account menu: reels to sort out, last import, demo note, log out | `frontend/src/App.tsx` |
+| Account menu: reels to sort out, last import, download a backup, demo note, log out | `frontend/src/App.tsx` |
 | Logins, plus a passcode-only login when there's a single account | `backend/app/auth.py`, `backend/app/routers/auth.py`, `backend/app/users.py`, `frontend/src/pages/LoginPage.tsx` |
 | JSON backup of hand-entered data, written after every change, with a restore command | `backend/app/backup.py` |
+| Full backup zip (`GET /api/backup`: database copy, `my-log.json`, Muse's uploads), downloadable from the account menu and copied nightly to a private GitHub repo | `backend/app/routers/backups.py`, `.github/workflows/backup.yml` |
 | Discord alerts when a Muse upload fails, uses a wrong token, or stops arriving | `backend/app/alerts.py`, `.github/workflows/wake.yml` |
 | Public demo mode with made-up data that resets itself | `backend/app/demo/` |
 | Installable to a phone's home screen | `frontend/public/manifest.webmanifest`, `frontend/index.html` |
@@ -41,7 +43,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 
 ## Testing
 
-- **136 backend tests** (pytest), 133 test functions in 13 files under `backend/tests/`. Locally all 136 pass. In CI 134 pass and 2 skip: the two skipped tests read a real Muse export, which isn't in the repo.
+- **147 backend tests** (pytest), 144 test functions in 15 files under `backend/tests/`. Locally all 147 pass. In CI 145 pass and 2 skip: the two skipped tests read a real Muse export, which isn't in the repo.
 - **What they cover:**
   - export parsing and reel flags
   - import rules and merging
@@ -52,6 +54,8 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
   - removing places
   - food tags and schema migration
   - backup and restore
+  - the backup zip: what's in it, a database copy that opens, token and login access, the demo refusing
+  - the New tag: the 7-day window, places from before the column, hand-added places
   - demo reset
   - alerts (with a fake sender)
   - trips: the home trip and moving old data into it, creating / renaming / deleting, area checks on imports, hand-added places and review fixes, places merging only within a trip, per-trip stats, backup and restore of trips
@@ -75,7 +79,9 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
   - Demo: automatic. CI's `deploy-demo` job runs after all checks pass on a push to `main`.
   - Real app: manual. "Deploy the real map" (`.github/workflows/deploy-map.yml`) is started by hand, deploys only `main`, and only if CI passed for that commit.
   - Both use Fly deploy tokens, each scoped to one app.
-- **Scheduled:** `.github/workflows/wake.yml` requests `/api/health` daily (16:23 UTC), so the sleeping server runs its "Muse has gone quiet" check.
+- **Scheduled:**
+  - `.github/workflows/wake.yml` requests `/api/health` daily (16:23 UTC), so the sleeping server runs its "Muse has gone quiet" check.
+  - `.github/workflows/backup.yml` downloads `/api/backup` nightly (11:37 UTC) and commits its contents to a private repo over an SSH deploy key that can write only to that repo; it does nothing until its secrets are set, and its steps print nothing about the contents (this repo's logs are public).
 
 ## Reliability and security
 
@@ -97,11 +103,12 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 - Every `/api/*` route needs a login, except health, demo info, login mode and login.
 - Uploads accept a bearer token, compared in constant time, or a logged-in session.
 - Uploads return 503 when no token is configured (`backend/app/routers/imports.py`).
+- The backup download takes its own bearer token (`FOOD_MAP_BACKUP_TOKEN`, not the upload token) or a logged-in session, and is refused on the demo (`backend/app/routers/backups.py`).
 
 **Input validation** (`backend/app/schemas.py`, `backend/app/routers/places.py`):
 - Pydantic models enforce limits: names ≤ 120 characters, addresses ≤ 300, links ≤ 500 (http/https only), notes ≤ 2000, ratings 1–5.
 - Food tags must come from the fixed list.
-- New pins must fall inside the Bay Area box: lat 36.8–38.9, lng −123.6 to −121.2.
+- New pins must fall inside their trip's area (the Bay Area: lat 36.8–38.9, lng −123.6 to −121.2).
 
 **Upload handling** (`backend/app/routers/imports.py`):
 - Bodies over 5 MB are refused.
@@ -114,26 +121,27 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 - Removing a place only hides it.
 - The JSON backup is written after every change (`backend/app/backup.py`).
 - Fly keeps daily volume snapshots for 5 days.
+- A nightly copy of the whole backup goes to a private GitHub repo, one commit per night with changes (`.github/workflows/backup.yml`).
 
 **Alerts** (`backend/app/alerts.py`):
 - Sent on a background thread with a 10 s timeout; a failed alert never fails the request.
 - Cooldowns: 1 h for failed uploads, 6 h for wrong tokens, once per quiet stretch for "gone quiet" (7 days without an upload by default).
 
 **Secrets:**
-- The upload token, alert webhook and deploy tokens are Fly or GitHub secrets, never in the repo.
+- The upload token, backup token, alert webhook, deploy tokens and the backup deploy key are Fly or GitHub secrets, never in the repo.
 - `.env`, the database, Muse exports and `personal/` are gitignored (`.gitignore`).
 - Without the secrets, CI deploys skip (the demo) or stop (the real map).
 
 **Demo** (`backend/app/demo/__init__.py`):
 - Rebuilt from sample data on every start and every 24 hours.
-- Uploads are refused (403).
+- Uploads and backup downloads are refused (403).
 - The demo accounts are exempt from lockout, so one visitor can't lock others out.
 
 ## Numbers
 
 | What | Value | Source |
 |---|---|---|
-| Backend tests | 136 (134 pass + 2 skip in CI) | `pytest`, `.github/workflows/ci.yml` |
+| Backend tests | 147 (145 pass + 2 skip in CI) | `pytest`, `.github/workflows/ci.yml` |
 | Upload size limit | 5 MB | `backend/app/routers/imports.py` |
 | Session length | 60 days | `backend/app/auth.py` |
 | Lockout | 5 failures → 15 minutes | `backend/app/auth.py` |
@@ -145,6 +153,8 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 | Alert HTTP timeout | 10 s | `backend/app/alerts.py` |
 | Fly health check | every 30 s, 5 s timeout | `fly.toml`, `fly.demo.toml` |
 | Live sync poll interval (while the app is on screen) | 10 s | `frontend/src/liveSync.ts` |
+| A place counts as new for | 7 days | `backend/app/routers/places.py` (`NEW_DAYS`) |
+| Nightly backup | 11:37 UTC | `.github/workflows/backup.yml` |
 | Trip area: largest side / box made from a city search | 6° / centre ± 0.12–0.6° lat, 0.15–0.8° lng | `backend/app/trips.py`, `frontend/src/components/Trips.tsx` |
 | Cache: the page, manifest and icons / hashed `assets/` | `no-cache` / 1 year, `immutable` | `backend/app/main.py` |
 
@@ -152,4 +162,4 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 
 - **Deployed:** yes, on Fly.io. Demo: https://yums-map-demo.fly.dev. The real app is private, behind a login.
 - **Collaborators:** one maintainer (GitHub `davyn1`). The real app is used by two people.
-- **Last updated:** 2026-11-19
+- **Last updated:** 2026-12-14

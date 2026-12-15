@@ -12,11 +12,6 @@
 ## Getting new reels in
 
 - [ ] Import page, as a fallback to Muse's automatic upload: paste or drop an export in the app (including JSON copied from a chat, in a code block or wrapped as `{"reels": [...]}`) and see the import summary there, still refusing anything else with the error's line and column
-- [ ] "New" badge on places from the latest import
-
-## Keeping it running
-
-- [ ] Off-server backups: a nightly copy of the database and Muse's uploads somewhere outside Fly, plus a "download my data" button. Right now Fly's daily volume snapshots (kept 5 days) are the only backup
 
 ## Ideas
 
@@ -50,5 +45,8 @@
 - [x] Calmer, map-first design: the map fills the screen, the list and each place live in a bottom sheet, filters in one sheet, the review queue and import status in the account menu, color only for status, one drawn icon set
 - [x] Trips: a map per trip beyond the Bay Area, made by typing a city, filled from the Muse file of that trip's Instagram collection (imported in the app, or uploaded by Muse to the trip's own address), with a switcher; the Bay Area is the home trip
 - [x] Live sync: an open map picks up the other phone's changes and Muse's uploads within about 10 seconds (and right away when you come back to the app), keeping filters, the map view, an open popup and a half-typed note
+- [x] Off-server backups: a nightly copy of the database, the log and Muse's uploads in a private GitHub repo, plus "Download a backup" in the account menu
+- [x] "New" tag on places put on the map in the last week, with a New filter and a newest-first sort
+- [x] Design fixes from the second critique: want to go is a bookmark (stars are only ratings), the filters that are on show as chips over the list, a legend of what the pins mean, and the place's name stays in the sheet's header with the address right under it
 - [x] Muse upload alerts: a Discord message when an upload fails, comes with a wrong token, or stops arriving for a week
 - [x] CI/CD: every push runs the backend tests, the frontend typecheck and a Docker build; passing pushes to main deploy the demo, and the real map deploys with one click

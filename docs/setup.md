@@ -133,6 +133,33 @@ python -m app.backup export     # rewrite the log from the database by hand
 
 None of it is in git: `personal/`, the Muse exports in `data/`, the SQLite database and `.env` are all gitignored. Copy `personal/` somewhere safe yourself.
 
+### Full backups off the server
+
+`GET /api/backup` returns one zip: `food_map.db` (a consistent copy of the database), `my-log.json`, and `exports/` (every Muse upload the server kept). "Download a backup" in the account menu fetches it as the logged-in person. It's refused on the demo.
+
+A nightly GitHub Action (`.github/workflows/backup.yml`) copies it into a private repo, one commit per night that had changes, so that repo's history is the history of backups. It needs four repository secrets in this repo and one Fly secret. Set up once, from a terminal logged in to `gh` and `fly` (PowerShell):
+
+```powershell
+$repo = "<you>/yums-backups"
+gh repo create $repo --private --add-readme --description "Nightly backups of the food map"
+# A deploy key that can write to the backup repo and nothing else.
+ssh-keygen -t ed25519 -N '""' -C "food-map backup" -f "$env:TEMP\yums-backup-key"
+gh repo deploy-key add "$env:TEMP\yums-backup-key.pub" --repo $repo --allow-write --title "food-map nightly backup"
+Get-Content "$env:TEMP\yums-backup-key" -Raw | gh secret set BACKUP_DEPLOY_KEY
+Remove-Item "$env:TEMP\yums-backup-key", "$env:TEMP\yums-backup-key.pub"
+gh secret set BACKUP_REPO --body $repo
+# The token the Action shows the map. The same value goes to Fly and GitHub, and never on screen.
+$token = -join ((1..48) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+fly secrets set "FOOD_MAP_BACKUP_TOKEN=$token" --app <your-app>
+gh secret set FOOD_MAP_BACKUP_TOKEN --body $token
+Remove-Variable token
+gh workflow run backup.yml        # try it now; then check the backup repo
+```
+
+`YUMS_MAP_URL` (the map's address) is shared with `wake.yml`.
+
+To restore from a backup: take `food_map.db` from the backup repo (or a downloaded zip), stop the app, put the file on the volume (`fly ssh sftp shell`, then `put food_map.db /data/food_map.db`), and start it again. Or start from an empty database and run `python -m app.backup restore` on `my-log.json` after importing the files in `exports/`.
+
 ## Tests
 
 ```bash

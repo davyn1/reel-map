@@ -53,7 +53,7 @@ To start over, delete `backend/food_map.db` and import again.
 
 ### Upload endpoint
 
-The app also accepts an export over HTTP, so an automated sender can post new exports once the app is online. Whether Muse can do this on its own is still open (see [ROADMAP.md](../ROADMAP.md)); for now it works with any client holding the token:
+The app also accepts an export over HTTP. This is how new reels arrive: Muse posts its end-of-day export here on its own, with the token. Any other client holding the token can post one the same way:
 
 ```bash
 curl -X POST https://<your-app>/api/import \

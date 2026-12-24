@@ -31,6 +31,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 | Remove a place from the map, with Undo; later imports don't bring it back | `backend/app/routers/places.py`, `frontend/src/pages/MapPage.tsx` |
 | Live sync: an open app polls a change counter every 10 s while on screen (and at once on return) and re-fetches places, the counts, the last import and the review queue only when it moved, keeping filters, the map view, the open place and a half-typed note; it also notices a newer app build and offers "New version · Reload" | `backend/app/sync.py`, `backend/app/routers/version.py`, `frontend/src/liveSync.ts`, `frontend/src/pages/MapPage.tsx`, `frontend/src/App.tsx`, `frontend/src/pages/ReviewPage.tsx` |
 | Review queue for reels that couldn't be placed: fix, add extra spots, or reject | `backend/app/routers/reels.py`, `frontend/src/pages/ReviewPage.tsx` |
+| Food crawl: one per trip, shared and live-synced; up to 9 stops, each added where it lengthens the route least; reorder, shortest order (first stop fixed), walking or driving; numbered stops and a line on the map; opens in Google Maps as one link, or in links of 5 stops on phones | `backend/app/crawl.py`, `backend/app/routers/crawls.py`, `frontend/src/components/Crawl.tsx`, `frontend/src/pages/MapPage.tsx` |
 | Directions per place (a Google Maps link) | `backend/app/maps_link.py` |
 | Account menu: reels to sort out, last import, download a backup, demo note, log out | `frontend/src/App.tsx` |
 | Logins, plus a passcode-only login when there's a single account | `backend/app/auth.py`, `backend/app/routers/auth.py`, `backend/app/users.py`, `frontend/src/pages/LoginPage.tsx` |
@@ -43,7 +44,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 
 ## Testing
 
-- **147 backend tests** (pytest), 144 test functions in 15 files under `backend/tests/`. Locally all 147 pass. In CI 145 pass and 2 skip: the two skipped tests read a real Muse export, which isn't in the repo.
+- **161 backend tests** (pytest), 158 test functions in 16 files under `backend/tests/`. Locally all 161 pass. In CI 159 pass and 2 skip: the two skipped tests read a real Muse export, which isn't in the repo.
 - **What they cover:**
   - export parsing and reel flags
   - import rules and merging
@@ -59,6 +60,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
   - demo reset
   - alerts (with a fake sender)
   - trips: the home trip and moving old data into it, creating / renaming / deleting, area checks on imports, hand-added places and review fixes, places merging only within a trip, per-trip stats, backup and restore of trips
+  - food crawls: ordering (checked against every permutation), Google Maps links and their limits, the endpoints, removed and deleted places, backup and restore, migration
   - the live-sync change counter: which changes move it (including uploads and command-line imports) and which don't (reads, logins, no-op updates, failed requests, rollbacks)
 - **Frontend:** `npm run typecheck` (`tsc`). There are no frontend unit tests; UI changes are checked with scripted headless-Chrome runs against a throwaway demo server (not part of CI).
 - **Isolation:** tests use temporary paths for the backup file and uploads (`backend/tests/conftest.py`), and CI points the database and data folders at a throwaway directory.
@@ -81,7 +83,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
   - Both use Fly deploy tokens, each scoped to one app.
 - **Scheduled:**
   - `.github/workflows/wake.yml` requests `/api/health` daily (16:23 UTC), so the sleeping server runs its "Muse has gone quiet" check.
-  - `.github/workflows/backup.yml` downloads `/api/backup` nightly (11:37 UTC) and commits its contents to a private repo over an SSH deploy key that can write only to that repo; it does nothing until its secrets are set, and its steps print nothing about the contents (this repo's logs are public).
+  - `.github/workflows/backup.yml` downloads `/api/backup` nightly (11:37 UTC) and commits its contents to a private repo over an SSH deploy key that can write only to that repo; it skips with a warning when its secrets are absent and fails when only some are set, and its steps print nothing about the contents (this repo's logs are public).
 
 ## Reliability and security
 
@@ -141,7 +143,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 
 | What | Value | Source |
 |---|---|---|
-| Backend tests | 147 (145 pass + 2 skip in CI) | `pytest`, `.github/workflows/ci.yml` |
+| Backend tests | 161 (159 pass + 2 skip in CI) | `pytest`, `.github/workflows/ci.yml` |
 | Upload size limit | 5 MB | `backend/app/routers/imports.py` |
 | Session length | 60 days | `backend/app/auth.py` |
 | Lockout | 5 failures → 15 minutes | `backend/app/auth.py` |
@@ -154,6 +156,7 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 | Fly health check | every 30 s, 5 s timeout | `fly.toml`, `fly.demo.toml` |
 | Live sync poll interval (while the app is on screen) | 10 s | `frontend/src/liveSync.ts` |
 | A place counts as new for | 7 days | `backend/app/routers/places.py` (`NEW_DAYS`) |
+| Food crawl: most stops / stops per link on a phone | 9 / 5 | `backend/app/crawl.py` |
 | Nightly backup | 11:37 UTC | `.github/workflows/backup.yml` |
 | Trip area: largest side / box made from a city search | 6° / centre ± 0.12–0.6° lat, 0.15–0.8° lng | `backend/app/trips.py`, `frontend/src/components/Trips.tsx` |
 | Cache: the page, manifest and icons / hashed `assets/` | `no-cache` / 1 year, `immutable` | `backend/app/main.py` |
@@ -162,4 +165,4 @@ A map of Bay Area restaurants built from saved Instagram food reels. Meta's Muse
 
 - **Deployed:** yes, on Fly.io. Demo: https://yums-map-demo.fly.dev. The real app is private, behind a login.
 - **Collaborators:** one maintainer (GitHub `davyn1`). The real app is used by two people.
-- **Last updated:** 2026-12-14
+- **Last updated:** 2026-12-23

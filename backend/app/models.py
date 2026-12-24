@@ -33,6 +33,7 @@ class Trip(Base):
     north: Mapped[float] = mapped_column(Float)
     east: Mapped[float] = mapped_column(Float)
     is_home: Mapped[bool] = mapped_column(Boolean, default=False)
+    crawl_mode: Mapped[str] = mapped_column(String, default="walking", server_default="walking")  # its food crawl: walking / driving
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
     def contains(self, lat: float, lng: float) -> bool:
@@ -62,6 +63,20 @@ class Place(Base):
     reels: Mapped[list["Reel"]] = relationship(back_populates="place")
     extra_reels: Mapped[list["Reel"]] = relationship(secondary=reel_extra_places, back_populates="extra_places")
     visits: Mapped[list["Visit"]] = relationship(back_populates="place")
+    # Its spot in the trip's food crawl, if any. Goes with the place when the place is deleted.
+    crawl_stop: Mapped["CrawlStop | None"] = relationship(back_populates="place", cascade="all, delete-orphan")
+
+
+class CrawlStop(Base):
+    """A place in its trip's food crawl (app/crawl.py). One crawl per trip, shared by everyone."""
+
+    __tablename__ = "crawl_stops"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    place_id: Mapped[int] = mapped_column(ForeignKey("places.id"), unique=True)
+    position: Mapped[int] = mapped_column(Integer)
+
+    place: Mapped[Place] = relationship(back_populates="crawl_stop")
 
 
 class Reel(Base):

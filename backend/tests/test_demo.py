@@ -97,3 +97,10 @@ def test_a_few_sample_places_are_new(demo_db):
     everywhere = {p["name"] for p in c.get("/api/places", params={"trip": "all"}).json() if p["is_new"]}
     assert home == demo._NEW_PLACES - {"Yanaka Taiyaki Stand"}
     assert everywhere == demo._NEW_PLACES
+
+
+def test_sample_crawl(demo_db):
+    c = demo_login()
+    trip = c.get("/api/trips").json()[0]["id"]
+    names = {p["id"]: p["name"] for p in c.get("/api/places").json()}
+    assert [names[i] for i in c.get(f"/api/trips/{trip}/crawl").json()["place_ids"]] == demo._CRAWL

@@ -14,12 +14,14 @@ Format (version 3):
                                     "notes"?, "favorite"?}, ...]}, ...},
      "tags":  [{"name", "post_urls", "tags": [...]}, ...],
      "removed": [{"name", "post_urls"}, ...],
-     "manual_places": [{"post_url", "name", "lat", "lng", "address"?, "is_approximate", "added_by", "trip"?}, ...]}
+     "manual_places": [{"post_url", "name", "lat", "lng", "address"?, "is_approximate", "added_by", "trip"?}, ...],
+     "crawls": [{"trip", "mode", "stops": [{"name", "post_urls"}, ...]}, ...]}
 "trips" are the trips besides the Bay Area (which is always made automatically); restore recreates
 them first, so trip exports in data/trips/<slug>/ can be imported after it. Places added by hand
 in the app aren't in any Muse export, so they're saved whole in "manual_places" (with their trip's
 slug, unless it's the Bay Area) and recreated on restore (before visits and tags are applied).
 "removed" lists places taken off the map by hand, so a restore keeps them hidden.
+"crawls" are the trips' food crawls, stops in order; left out when there are none.
 Versions 1 (before logins: one person's entries, tags inline) and 2 (before trips) still restore.
 
 All personal data in the repo lives under personal/; see the README to remove it.
@@ -40,7 +42,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import PERSONAL_DIR
-from app.models import Place, Reel, Trip, User, Visit
+from app.models import CrawlStop, Place, Reel, Trip, User, Visit
 
 LOG_PATH = PERSONAL_DIR / "my-log.json"
 VERSION = 3
@@ -100,7 +102,14 @@ def export_log(session: Session) -> dict:
             tags.append({"name": place.name, "post_urls": _post_urls(place), "tags": place.tags_override})
         if place.removed:
             removed.append({"name": place.name, "post_urls": _post_urls(place)})
-    return {
+    crawls = [
+        {"trip": t.slug, "mode": t.crawl_mode, "stops": [{"name": p.name, "post_urls": _post_urls(p)} for p in stops]}
+        for t in session.scalars(select(Trip).order_by(Trip.slug))
+        if (stops := list(session.scalars(
+            select(Place).join(CrawlStop).where(Place.trip_id == t.id).order_by(CrawlStop.position, CrawlStop.id)
+        )))
+    ]
+    log = {
         "version": VERSION,
         "trips": trips,
         "users": {u: {"places": sorted(entries, key=_sort_key)} for u, entries in sorted(users.items())},
@@ -108,6 +117,9 @@ def export_log(session: Session) -> dict:
         "removed": sorted(removed, key=_sort_key),
         "manual_places": sorted(manual, key=lambda m: (m["name"].lower(), m["post_url"])),
     }
+    if crawls:
+        log["crawls"] = crawls
+    return log
 
 
 def write_log(session: Session, path: Path | None = None) -> None:
@@ -205,6 +217,20 @@ def restore_log(session: Session, data: dict, v1_user: str = LEGACY_USER) -> tup
         if place is None:
             continue  # its reels aren't imported, so there's nothing to hide
         place.removed = True
+        restored += 1
+    for entry in data.get("crawls", []):
+        trip = trips_mod.by_slug(session, entry["trip"])
+        if trip is None:
+            continue
+        trip.crawl_mode = entry.get("mode", "walking")
+        for i, s in enumerate(entry.get("stops", [])):
+            place = _find_place(session, s.get("post_urls", []))
+            if place is None or place.trip_id != trip.id:
+                unmatched.append(s.get("name", "?"))
+                continue
+            if place.crawl_stop is None:
+                place.crawl_stop = CrawlStop(position=i)
+            place.crawl_stop.position = i
         restored += 1
     session.commit()
     return restored, unmatched

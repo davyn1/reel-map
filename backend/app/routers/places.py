@@ -1,4 +1,3 @@
-import math
 import re
 import uuid
 from collections import Counter
@@ -10,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import backup, trips
 from app.auth import require_user
+from app.crawl import meters
 from app.db import get_session
 from app.maps_link import google_maps_url
 from app.importer.matching import MIN_MERGE_NAME_SCORE, name_score
@@ -118,12 +118,6 @@ def list_places(trip: str | None = None, user: User = Depends(require_user), ses
 NEARBY_METERS = 150  # a similar name this close is probably the same place
 
 
-def _meters(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
-    p1, p2 = math.radians(lat1), math.radians(lat2)
-    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lng2 - lng1) / 2) ** 2
-    return 2 * 6_371_000 * math.asin(math.sqrt(a))
-
-
 def _link_key(link: str | None) -> str:
     """The reel row's post_url: an Instagram link in canonical form, another http(s) link as-is,
     or a unique "manual:" key when there's no link."""
@@ -167,7 +161,7 @@ def create_place(body: CreatePlaceIn, user: User = Depends(require_user), sessio
     if not body.force:
         nearby = select(Place).where(Place.is_approximate.is_(False), Place.removed.is_(False), Place.trip_id == trip.id)
         for other in session.scalars(nearby):
-            if _meters(body.lat, body.lng, other.lat, other.lng) <= NEARBY_METERS and name_score(name, other.name) >= MIN_MERGE_NAME_SCORE:
+            if meters(body.lat, body.lng, other.lat, other.lng) <= NEARBY_METERS and name_score(name, other.name) >= MIN_MERGE_NAME_SCORE:
                 raise HTTPException(409, {"message": f"{other.name} is already on the map right there. Add anyway?",
                                           "place_id": other.id, "kind": "similar_nearby"})
 

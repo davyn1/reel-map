@@ -26,6 +26,7 @@ def init_db(bind=engine) -> None:
 # create_all only creates missing tables. Columns added to existing tables later are listed
 # here and added in place, so an existing food_map.db keeps its data.
 _ADDED_COLUMNS = {
+    "trips": {"crawl_mode": "VARCHAR NOT NULL DEFAULT 'walking'"},
     "visits": {"favorite": "BOOLEAN NOT NULL DEFAULT 0"},
     "places": {"tags_override": "JSON", "removed": "BOOLEAN NOT NULL DEFAULT 0", "trip_id": "INTEGER REFERENCES trips(id)",
                "created_at": "DATETIME"},

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.db import Base, engine, init_db
 from app.importer.run import record_run, run
-from app.models import Place, Trip, Visit
+from app.models import CrawlStop, Place, Trip, Visit
 from app.users import add_user
 
 DEMO = os.getenv("FOOD_MAP_DEMO", "").lower() in ("1", "true", "yes")
@@ -58,6 +58,9 @@ _VISITS = [
 # Shown with the "New" badge; every other sample place reads as saved a month ago.
 _NEW_PLACES = {"Emery Smokehouse BBQ", "Walnut Creek Gelato Lab", "Midnight Mandu Pop-Up", "Yanaka Taiyaki Stand"}
 
+# The Bay Area's sample food crawl, in order.
+_CRAWL = ["Mission Smash Burger Co", "Valencia Cheesecake Studio", "Saltwater Oyster Bar"]
+
 
 def reset(bind=engine) -> None:
     """Wipe the demo database and fill it with the sample data."""
@@ -82,6 +85,8 @@ def reset(bind=engine) -> None:
             if days_ago is not None:
                 fields["visited_date"] = date.today() - timedelta(days=days_ago)
             session.add(Visit(place=places[name], user=user, **fields))
+        for i, name in enumerate(_CRAWL):
+            session.add(CrawlStop(place=places[name], position=i))
         session.commit()
 
 

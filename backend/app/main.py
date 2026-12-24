@@ -12,7 +12,7 @@ from starlette.responses import Response
 from app import alerts, demo
 from app.config import CORS_ORIGINS, FRONTEND_DIST
 from app.db import SessionLocal, init_db
-from app.routers import auth, backups, imports, places, reels, trips, version
+from app.routers import auth, backups, crawls, imports, places, reels, trips, version
 
 
 @asynccontextmanager
@@ -81,6 +81,7 @@ app.include_router(backups.router)
 app.include_router(places.router)
 app.include_router(reels.router)
 app.include_router(trips.router)
+app.include_router(crawls.router)
 app.include_router(version.router)
 
 

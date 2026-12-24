@@ -48,6 +48,34 @@ class TripRenameIn(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class CrawlPart(BaseModel):
+    first: int  # stop numbers, from 1
+    last: int
+    url: str
+
+
+class CrawlOut(BaseModel):
+    """A trip's food crawl: its stops in order, and the route as Google Maps links."""
+
+    place_ids: list[int]
+    mode: str
+    legs: list[int]  # straight-line metres from each stop to the next
+    max_stops: int
+    url: str | None  # the whole route; None with fewer than two stops
+    parts: list[CrawlPart]  # the same route in links short enough for a phone's browser
+
+
+class CrawlAddIn(BaseModel):
+    place_id: int
+
+
+class CrawlIn(BaseModel):
+    """Send only what changes."""
+
+    place_ids: list[int] | None = None
+    mode: Literal["walking", "driving"] | None = None
+
+
 class PlaceOut(BaseModel):
     id: int
     trip_id: int

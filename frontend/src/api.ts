@@ -128,6 +128,18 @@ export interface Place {
   reels: ReelBrief[];
 }
 
+export type CrawlMode = "walking" | "driving";
+
+/** A trip's food crawl: its stops in order and the route as Google Maps links. Shared by everyone. */
+export interface Crawl {
+  place_ids: number[];
+  mode: CrawlMode;
+  legs: number[]; // straight-line metres from each stop to the next
+  max_stops: number;
+  url: string | null; // the whole route; null with fewer than two stops
+  parts: { first: number; last: number; url: string }[]; // the same route, 5 stops at a time
+}
+
 export interface Stats {
   needs_review: number;
   visited: number;
@@ -225,6 +237,16 @@ export const api = {
     request<Trip>(`/api/trips/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   /** Only an empty trip can be deleted (409 otherwise); never the Bay Area. */
   deleteTrip: (id: number) => request<void>(`/api/trips/${id}`, { method: "DELETE" }),
+  crawl: (tripId: number) => request<Crawl>(`/api/trips/${tripId}/crawl`),
+  addToCrawl: (tripId: number, placeId: number) =>
+    request<Crawl>(`/api/trips/${tripId}/crawl/stops`, { method: "POST", body: JSON.stringify({ place_id: placeId }) }),
+  removeFromCrawl: (tripId: number, placeId: number) =>
+    request<Crawl>(`/api/trips/${tripId}/crawl/stops/${placeId}`, { method: "DELETE" }),
+  /** place_ids: the same stops in a new order (409 if they changed on the other phone). */
+  changeCrawl: (tripId: number, change: { place_ids?: number[]; mode?: CrawlMode }) =>
+    request<Crawl>(`/api/trips/${tripId}/crawl`, { method: "PATCH", body: JSON.stringify(change) }),
+  shortestCrawl: (tripId: number) => request<Crawl>(`/api/trips/${tripId}/crawl/shortest`, { method: "POST" }),
+  clearCrawl: (tripId: number) => request<Crawl>(`/api/trips/${tripId}/crawl`, { method: "DELETE" }),
   /** Import a Muse export (its JSON text, as-is) into a trip. */
   importExport: (tripSlug: string, json: string) =>
     request<ImportResult>(`/api/import?trip=${encodeURIComponent(tripSlug)}`, { method: "POST", body: json }),

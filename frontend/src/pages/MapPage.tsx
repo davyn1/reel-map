@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AttributionControl, MapContainer, Marker, useMap, useMapEvents } from "react-leaflet";
+import { AttributionControl, MapContainer, Marker, Polyline, useMap, useMapEvents } from "react-leaflet";
 import MarkerClusterGroup from "react-leaflet-cluster";
 import L from "leaflet";
 import type { LatLngBoundsExpression, Marker as LeafletMarker, MarkerClusterGroup as LeafletClusterGroup } from "leaflet";
-import { api, type Place, type Stats, type Trip, type VisitUpdate } from "../api";
+import { api, ApiError, type Crawl, type Place, type Stats, type Trip, type VisitUpdate } from "../api";
 import { MinimalBasemap } from "../basemap";
 import BottomSheet, { snapHeights, type Snap } from "../components/BottomSheet";
-import { BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CloseIcon, DiceIcon, DirectionsIcon, FilterIcon, PlusIcon, SearchIcon } from "../components/Icons";
+import { BookmarkIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CloseIcon, DiceIcon, DirectionsIcon, FilterIcon, PlusIcon, RouteIcon, SearchIcon } from "../components/Icons";
+import { CrawlView } from "../components/Crawl";
 import { ImportForm, NewTripForm, TripsList, tripBounds, tripCenter } from "../components/Trips";
 import { TagEditor } from "../components/TagEditor";
 import { BeenButton, FavoriteButton, FriendLines, Rating, VisitDetails } from "../components/VisitLog";
@@ -22,7 +23,7 @@ const CHIP_ROW = 52;
 type Status = "all" | "todo" | "new" | "visited" | "favorites" | "both";
 type Accuracy = "any" | "exact" | "approx";
 type SortKey = "number" | "newest" | "rating" | "recent" | "favorites";
-type Mode = "list" | "place" | "filters" | "trips" | "new-trip" | "import";
+type Mode = "list" | "place" | "filters" | "trips" | "new-trip" | "import" | "crawl";
 
 const SORTS: [SortKey, string][] = [
   ["number", "Order saved"],
@@ -75,6 +76,9 @@ function matchesQuery(place: Place, q: string): boolean {
     .toLowerCase();
   return q.split(/\s+/).every((word) => haystack.includes(word));
 }
+
+/** The server couldn't be reached or fell over, as opposed to it refusing something. */
+const unreachable = (error: string) => error.startsWith("TypeError") || error.includes("500") || error.includes("502");
 
 type Numbered = { place: Place; number: number };
 
@@ -167,7 +171,7 @@ function FlyToSelected({
     map.flyTo(center, zoom, { duration: 0.5 });
     const marker = markers.get(target.pin.place.id);
     map.once("moveend", () => {
-      if (marker && cluster.current) cluster.current.zoomToShowLayer(marker, () => undefined);
+      if (marker && cluster.current?.hasLayer(marker)) cluster.current.zoomToShowLayer(marker, () => undefined);
     });
   }, [map, target, markers, cluster]);
   return null;
@@ -248,6 +252,8 @@ function PlaceView({
   onUpdate,
   onTags,
   onRemove,
+  inCrawl,
+  onCrawl,
 }: {
   place: Place;
   allTags: string[];
@@ -256,6 +262,8 @@ function PlaceView({
   onUpdate: (u: VisitUpdate) => Promise<void>;
   onTags: (tags: string[] | null) => Promise<void>;
   onRemove: () => void;
+  inCrawl: boolean;
+  onCrawl: () => void; // add it to the food crawl, or take it out
 }) {
   const caption = dishLine(place.reels[0]?.dish ?? null, { name: place.name, city: place.city });
   const meta = [place.city, place.tags.join(", ")].filter(Boolean).join(" · ");
@@ -297,6 +305,10 @@ function PlaceView({
           <DirectionsIcon size={18} />
           Directions
         </a>
+        <button type="button" className={`crawl-btn${inCrawl ? " on" : ""}`} aria-pressed={inCrawl} onClick={onCrawl}>
+          {inCrawl ? <CheckIcon size={18} /> : <RouteIcon size={18} />}
+          {inCrawl ? "In the crawl" : "Add to crawl"}
+        </button>
       </div>
       <VisitDetails place={place} onUpdate={onUpdate} />
       <FriendLines others={place.others} />
@@ -383,6 +395,10 @@ export default function MapPage({
   const lastPick = useRef<number | null>(null);
   const cluster = useRef<LeafletClusterGroup>(null);
   const header = useRef<HTMLElement>(null);
+  const [crawl, setCrawl] = useState<Crawl | null>(null); // this trip's food crawl
+  const [crawlBusy, setCrawlBusy] = useState(false);
+  const [fromCrawl, setFromCrawl] = useState(false); // the open place was opened from the crawl
+  const [crawlFit, setCrawlFit] = useState(0); // bumped to show the whole crawl again
   const [importInto, setImportInto] = useState<Trip>(trip); // the trip the import view imports into
 
   useEffect(() => {
@@ -394,6 +410,7 @@ export default function MapPage({
         if (loaded.length === 0) setSnap("half");
       })
       .catch((e) => setError(String(e)));
+    api.crawl(trip.id).then(setCrawl).catch(() => undefined);
     api.tags().then(setAllTags).catch(() => setAllTags([]));
   }, []);
 
@@ -413,9 +430,8 @@ export default function MapPage({
   // swapped in.
   function refresh() {
     const before = edits.current;
-    api
-      .places(trip.id)
-      .then((fresh) => {
+    Promise.all([api.places(trip.id), api.crawl(trip.id)])
+      .then(([fresh, freshCrawl]) => {
         if (edits.current !== before) {
           // A change made here landed meanwhile, so this list may be older than what's shown. Try
           // again shortly instead of showing it: the version poller has already moved past this change.
@@ -423,7 +439,8 @@ export default function MapPage({
           return;
         }
         setPlaces((prev) => mergePlaces(prev, fresh));
-        setError(null);
+        setCrawl((prev) => (JSON.stringify(prev) === JSON.stringify(freshCrawl) ? prev : freshCrawl));
+        setError((e) => (e && unreachable(e) ? null : e)); // back online; a refusal stays until read
       })
       .catch(() => undefined); // offline or asleep: keep showing what's there
   }
@@ -449,19 +466,29 @@ export default function MapPage({
       ),
     [numbered, city, tag, status, accuracy, q],
   );
+  const crawlStops = useMemo(() => {
+    const byId = new Map((places ?? []).map((p) => [p.id, p]));
+    return (crawl?.place_ids ?? []).map((id) => byId.get(id)).filter((p): p is Place => !!p);
+  }, [crawl, places]);
+  // With the crawl open (or a place opened from it), the map shows its stops and nothing else.
+  const crawlOnMap = crawlStops.length > 0 && (mode === "crawl" || (mode === "place" && fromCrawl));
+  const onMap = useMemo(
+    () => (crawlOnMap ? crawlStops.map((place, i) => ({ place, number: i + 1 })) : shown),
+    [crawlOnMap, crawlStops, shown],
+  );
   // Each marker keeps the same position array while its place hasn't moved. react-leaflet compares
   // positions by reference, and a "moved" marker is taken out of its cluster and put back. Any change
   // to the places list (a refresh, a been-here tick) would otherwise do that to every marker.
   const positions = useRef(new Map<number, Pin["position"]>()).current;
   const pins = useMemo(
     () =>
-      spreadOverlaps(shown).map((pin) => {
+      spreadOverlaps(onMap).map((pin) => {
         const prev = positions.get(pin.place.id);
         if (prev && prev[0] === pin.position[0] && prev[1] === pin.position[1]) return { ...pin, position: prev };
         positions.set(pin.place.id, pin.position);
         return pin;
       }),
-    [shown, positions],
+    [onMap, positions],
   );
   const listed = useMemo(() => sortBy(shown, sort), [shown, sort]);
   const selected = places?.find((p) => p.id === selectedId) ?? null;
@@ -475,6 +502,18 @@ export default function MapPage({
   if (accuracy !== "any") activeFilters.push([ACCURACY_LABELS[accuracy], () => setAccuracy("any")]);
   if (city) activeFilters.push([city, () => setCity("")]);
   if (sort !== "number") activeFilters.push([SORTS.find(([k]) => k === sort)?.[1] ?? sort, () => setSort("number")]);
+
+  // What the map fits: the pins shown, or while the crawl is open its stops, again whenever the sheet
+  // comes to rest at another height. A place opened from the crawl keeps the last key, so the flight
+  // to its pin isn't undone.
+  // It uses the height the sheet is heading for: Leaflet ignores a second fit while the first is still
+  // animating, so fitting to the old height first would leave stops behind the sheet.
+  const heights = snapHeights(window.innerHeight, topBar);
+  const fitBottom = crawlOnMap ? Math.min(heights[snap], heights.half) : sheetHeight;
+  const crawlKey = useRef("");
+  if (crawlOnMap && mode === "crawl") {
+    crawlKey.current = `crawl|${crawlFit}|${Math.round(fitBottom)}|${crawlStops.map((p) => p.id).sort((a, b) => a - b).join()}`;
+  }
 
   // A place that vanished (removed here or on the other phone) closes its view.
   useEffect(() => {
@@ -512,6 +551,29 @@ export default function MapPage({
     } catch (e) {
       setError(String(e));
     }
+  }
+
+  /** Run one change to the food crawl. If it's refused (a full crawl, or the other phone changed it
+   * first), say why and show the crawl as it is now. */
+  async function changeCrawl(change: Promise<Crawl>) {
+    edits.current++;
+    setCrawlBusy(true);
+    try {
+      setCrawl(await change);
+    } catch (e) {
+      setError(e instanceof ApiError && typeof e.detail === "string" && e.status < 500 ? e.detail : String(e));
+      api.crawl(trip.id).then(setCrawl).catch(() => undefined);
+    } finally {
+      setCrawlBusy(false);
+    }
+  }
+
+  function openCrawl() {
+    setMode("crawl");
+    setSelectedId(null);
+    setPick(null);
+    setCrawlFit((n) => n + 1);
+    setSnap("half");
   }
 
   /** Take a place off the map, e.g. after unsaving its reel. Hidden, not deleted: Undo brings it back. */
@@ -553,6 +615,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
   /** Open a place: the sheet shows it, and the map flies to it above the sheet. */
   function focus(placeId: number, picked: { fallback: boolean } | null = null) {
     setSelectedId(placeId);
+    setFromCrawl(crawlOnMap);
     setMode("place");
     const nextSnap: Snap = snap === "full" ? "half" : snap === "peek" ? "half" : snap;
     setSnap(nextSnap);
@@ -565,7 +628,9 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
   }
 
   function backToList() {
-    setMode("list");
+    // Back from a place opened from the crawl goes to the crawl, showing all of it again.
+    if (mode === "place" && fromCrawl && crawlStops.length > 0) setCrawlFit((n) => n + 1);
+    setMode(mode === "place" && fromCrawl ? "crawl" : "list");
     setSelectedId(null);
     setPick(null);
   }
@@ -584,6 +649,9 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
     if (focusId === null || !places) return;
     if (pins.some((p) => p.place.id === focusId)) {
       focus(focusId);
+    } else if (crawlOnMap) {
+      setMode("list"); // the map shows only the crawl; with every pin back, this runs again
+      return;
     } else {
       // filtered out (or gone): clear filters so it can be shown
       clearFilters();
@@ -600,7 +668,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mode]);
+  }, [mode, fromCrawl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Random place from what's shown (search + filters), preferring ones you haven't been to;
    * never the same place twice in a row. */
@@ -629,7 +697,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
   if (mode === "place" && selected) {
     sheetHeader = (
       <div className="sheet-bar place-bar">
-        <button type="button" className="icon-btn back-icon" onClick={backToList} aria-label="Back to places" title="Back to places">
+        <button type="button" className="icon-btn back-icon" onClick={backToList} aria-label={fromCrawl ? "Back to the crawl" : "Back to places"}>
           <ChevronLeftIcon size={22} />
         </button>
         <h2 className="sheet-title place-title">{selected.name}</h2>
@@ -646,6 +714,49 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
         onUpdate={(u) => update(selected.id, u)}
         onTags={(t) => setTags(selected.id, t)}
         onRemove={() => remove(selected)}
+        inCrawl={!!crawl?.place_ids.includes(selected.id)}
+        onCrawl={() =>
+          changeCrawl(
+            crawl?.place_ids.includes(selected.id)
+              ? api.removeFromCrawl(trip.id, selected.id)
+              : api.addToCrawl(trip.id, selected.id),
+          )
+        }
+      />
+    );
+  } else if (mode === "crawl") {
+    sheetHeader = (
+      <div className="sheet-bar place-bar">
+        <button type="button" className="icon-btn back-icon" onClick={backToList} aria-label="Back to places">
+          <ChevronLeftIcon size={22} />
+        </button>
+        <h2 className="sheet-title place-title">Food crawl</h2>
+        {crawlStops.length > 0 && (
+          <button
+            type="button"
+            className="link-btn"
+            disabled={crawlBusy}
+            onClick={() => {
+              if (window.confirm("Clear the crawl? The places stay on the map.")) {
+                changeCrawl(api.clearCrawl(trip.id));
+              }
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+    );
+    sheetBody = crawl && (
+      <CrawlView
+        crawl={crawl}
+        stops={crawlStops}
+        busy={crawlBusy}
+        onOpen={focus}
+        onOrder={(place_ids) => changeCrawl(api.changeCrawl(trip.id, { place_ids }))}
+        onShortest={() => changeCrawl(api.shortestCrawl(trip.id))}
+        onMode={(m) => changeCrawl(api.changeCrawl(trip.id, { mode: m }))}
+        onRemove={(id) => changeCrawl(api.removeFromCrawl(trip.id, id))}
       />
     );
   } else if (mode === "trips") {
@@ -895,7 +1006,9 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
     );
   }
 
-  const toastBottom = sheetHeight + 12;
+  // The way into the crawl once it has a stop, over the map's bottom left corner.
+  const crawlBar = crawlStops.length > 0 && !crawlOnMap && (mode === "list" || mode === "place") && snap !== "full";
+  const toastBottom = sheetHeight + (crawlBar ? 88 : 12);
 
   return (
     <div className="map-screen" style={{ "--sheet-h": `${sheetHeight}px` } as React.CSSProperties}>
@@ -905,7 +1018,14 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (crawlOnMap) {
+                // Searching is about every place again, not the crawl's.
+                setMode("list");
+                setSelectedId(null);
+              }
+            }}
             placeholder="Search places or dishes"
             aria-label="Search places"
           />
@@ -929,6 +1049,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
         {account}
       </header>
 
+      {!crawlOnMap && (
       <div className="food-row" style={{ top: topBar }} role="group" aria-label="Food type">
         <button type="button" className={`chip${tag === "" ? " on" : ""}`} aria-pressed={tag === ""} onClick={() => setTag("")}>
           All food
@@ -946,6 +1067,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
           </button>
         ))}
       </div>
+      )}
 
       <div className="map-fill">
         {/* maxZoom is required by the cluster plugin; the vector basemap doesn't set one like tile layers do */}
@@ -957,9 +1079,13 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
             pins={pins}
             // Refit when the filters change, and when the trip goes from empty to having places (an
             // import). While it's empty the view is the trip's area, refit as the sheet moves.
-            fitKey={`${city}|${tag}|${status}|${accuracy}|${pins.length ? "pins" : `empty-${Math.round(sheetHeight)}`}`}
+            fitKey={
+              crawlOnMap
+                ? crawlKey.current
+                : `${city}|${tag}|${status}|${accuracy}|${pins.length ? "pins" : `empty-${Math.round(sheetHeight)}`}`
+            }
             top={topBar + CHIP_ROW}
-            bottom={sheetHeight}
+            bottom={fitBottom}
             area={tripBounds(trip)}
             ready={places !== null}
           />
@@ -984,7 +1110,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
             spiderfyOnMaxZoom
             chunkedLoading
           >
-            {pins.map((pin) => (
+            {(crawlOnMap ? [] : pins).map((pin) => (
               <Marker
                 key={pin.place.id}
                 position={pin.position}
@@ -999,6 +1125,32 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
               />
             ))}
           </MarkerClusterGroup>
+          {/* The crawl: numbered stops joined in order, never clustered. */}
+          {crawlOnMap && (
+            <Polyline
+              positions={crawlStops.map((p) => pins.find((pin) => pin.place.id === p.id)?.position ?? [p.lat, p.lng])}
+              pathOptions={{ color: "#f2f2f2", weight: 3, opacity: 0.55 }}
+              interactive={false}
+            />
+          )}
+          {crawlOnMap &&
+            pins.map((pin) => {
+              const stop = crawlStops.findIndex((p) => p.id === pin.place.id) + 1;
+              return (
+                <Marker
+                  key={`stop-${pin.place.id}`}
+                  position={pin.position}
+                  icon={pinIcon(pin.place, pin.place.id === selectedId, stop)}
+                  zIndexOffset={pin.place.id === selectedId ? 1000 : 0}
+                  title={`${stop}. ${pin.place.name}`}
+                  eventHandlers={{ click: () => focus(pin.place.id) }}
+                  ref={(m) => {
+                    if (m) markers.set(pin.place.id, m);
+                    else markers.delete(pin.place.id);
+                  }}
+                />
+              );
+            })}
         </MapContainer>
       </div>
 
@@ -1012,6 +1164,18 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
         >
           <PlusIcon size={24} />
         </a>
+      )}
+
+      {crawlBar && (
+        <button
+          type="button"
+          className="crawl-bar"
+          onClick={openCrawl}
+          style={{ bottom: `calc(${sheetHeight + 32}px + env(safe-area-inset-bottom))` }}
+        >
+          <RouteIcon size={18} />
+          Crawl · {crawlStops.length} {crawlStops.length === 1 ? "stop" : "stops"}
+        </button>
       )}
 
       <div className="toasts" style={{ bottom: `calc(${toastBottom}px + env(safe-area-inset-bottom))` }}>
@@ -1060,7 +1224,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
         {error && (
           <div className="toast error" role="alert">
             <span>
-              {error.startsWith("TypeError") || error.includes("500") || error.includes("502")
+              {unreachable(error)
                 ? "Can't reach the server. Check your connection and try again."
                 : error}
             </span>
@@ -1077,7 +1241,7 @@ Later Muse imports won't add it back. Its log and tags are kept, and you can und
         topSpace={topBar}
         onHeight={setSheetHeight}
         header={sheetHeader}
-        label={mode === "place" && selected ? selected.name : mode === "list" ? `${trip.name}: places` : mode}
+        label={mode === "place" && selected ? selected.name : mode === "list" ? `${trip.name}: places` : mode === "crawl" ? "Food crawl" : mode}
         view={mode === "place" ? `place-${selectedId}` : mode}
       >
         {sheetBody}

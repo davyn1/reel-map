@@ -187,6 +187,13 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .pin.selected { box-shadow: 0 0 0 3px var(--text), 0 3px 10px rgba(0, 0, 0, 0.6); }
 .pin-fav { position: absolute; top: -7px; right: -7px; line-height: 0; color: var(--fav); }
 
+/* A stop's number in the food crawl. */
+.pin-stop {
+  position: absolute; top: -8px; right: -8px; min-width: 19px; height: 19px; border-radius: 10px;
+  display: grid; place-items: center; font-size: 12px; line-height: 1; font-weight: 700;
+  background: var(--text); color: var(--on-color); box-shadow: 0 0 0 1.5px #121212;
+}
+
 /* cluster bubbles (react-leaflet-cluster) */
 .cluster-icon { background: none; border: none; }
 .cluster {
@@ -203,6 +210,13 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
   transition: bottom 240ms var(--ease), transform 150ms var(--ease);
 }
 .fab:active { transform: scale(0.96); }
+
+/* The way into the food crawl, once it has a stop; above the map credits. */
+.crawl-bar {
+  position: absolute; left: 12px; z-index: 1100; font-size: var(--fs-sm); font-weight: 600;
+  background: var(--surface-2); border-color: var(--line-strong); box-shadow: var(--shadow);
+  transition: bottom 240ms var(--ease);
+}
 
 .toasts {
   position: absolute; left: 12px; right: 84px; z-index: 1200; display: grid; gap: 8px; pointer-events: none;
@@ -297,6 +311,31 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .been-toggle:hover .tick { border-color: var(--muted); color: var(--text); }
 .been-toggle.on .tick { background: var(--visited); border-color: var(--visited); color: var(--on-color); }
 
+/* food crawl */
+.crawl-view { display: grid; gap: 14px; padding-top: 2px; }
+.crawl-links { display: flex; gap: 8px; }
+.crawl-links .btn { flex: 1; min-height: 48px; }
+.btn.primary-link { background: var(--text); border-color: var(--text); color: var(--on-color); font-weight: 600; }
+.btn.primary-link:hover { background: #ffffff; }
+.crawl-note { margin: 8px 0 0; font-size: var(--fs-sm); color: var(--muted); }
+.crawl-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crawl-stops { list-style: none; margin: 0; padding: 0; }
+.crawl-stop { display: flex; align-items: center; }
+.crawl-stop .row-main { align-items: center; padding: 8px 0; }
+.crawl-num {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-size: var(--fs-sm); font-weight: 700; background: var(--text); color: var(--on-color);
+}
+/* The leg between two stops: a line under the number, and how far. */
+.crawl-leg {
+  margin: 0 0 0 13px; padding: 4px 0 4px 26px; border-left: 2px solid var(--line-strong);
+  font-size: var(--fs-xs); color: var(--muted);
+}
+.icon-btn.bare { background: none; border-color: transparent; color: var(--muted); }
+.icon-btn.bare:hover { color: var(--text); }
+.icon-btn.bare:disabled { opacity: 0.35; }
+.icon-btn.bare.up svg { transform: rotate(180deg); }
+
 /* place view */
 .place-view { display: grid; gap: 18px; padding-top: 2px; }
 .place-heading { display: grid; gap: 4px; }
@@ -313,6 +352,9 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
 .picked { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin: 0; font-size: var(--fs-sm); color: var(--muted); }
 .picked .link-btn { min-height: 32px; }
 .place-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Third action, a full row of its own: it's for planning, not for every visit. */
+.crawl-btn { grid-column: 1 / -1; min-height: 44px; background: none; }
+.crawl-btn.on { border-color: var(--line-strong); font-weight: 600; }
 .been-btn { min-height: 48px; }
 .been-btn.on { background: var(--visited); border-color: var(--visited); color: var(--on-color); font-weight: 600; }
 .place-actions .btn { min-height: 48px; }
@@ -526,6 +568,7 @@ details.more p { margin: 4px 0; font-size: var(--fs-sm); color: var(--muted); }
   .map-bar { padding-left: 16px; padding-right: 16px; }
   .map-bar .search { flex: 0 1 420px; margin-right: auto; }
   .food-row { padding-left: 16px; }
+  .crawl-bar { left: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -61,17 +61,17 @@ export function pinClasses(place: Place): string {
 const iconCache = new Map<string, L.DivIcon>();
 
 /** Teardrop pin showing the place's food icon, with a bookmark badge for want-to-go places.
- * No numbers: they read like a ranking. Cached so re-renders don't rebuild every marker's DOM. */
-export function pinIcon(place: Place, selected: boolean): L.DivIcon {
+ * No numbers (they read like a ranking), except a stop's place in the food crawl. Cached so re-renders don't rebuild every marker's DOM. */
+export function pinIcon(place: Place, selected: boolean, stop?: number): L.DivIcon {
   const classes = `pin ${pinClasses(place)}${selected ? " selected" : ""}`;
   const glyph = placeIcon(place);
-  const key = `${glyph}|${classes}|${place.favorite}`;
+  const key = `${glyph}|${classes}|${place.favorite}|${stop ?? ""}`;
   let icon = iconCache.get(key);
   if (!icon) {
-    const star = place.favorite ? `<b class="pin-fav">${BOOKMARK_SVG}</b>` : "";
+    const badge = stop ? `<b class="pin-stop">${stop}</b>` : place.favorite ? `<b class="pin-fav">${BOOKMARK_SVG}</b>` : "";
     icon = L.divIcon({
       className: "pin-icon",
-      html: `<div class="${classes}"><span>${glyph}</span></div>${star}`,
+      html: `<div class="${classes}"><span>${glyph}</span></div>${badge}`,
       iconSize: [32, 32],
       iconAnchor: [16, 39], // the tip sits ~7px below the rotated square
     });

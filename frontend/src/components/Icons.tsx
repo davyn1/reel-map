@@ -100,6 +100,15 @@ export const DirectionsIcon = (p: Props) => (
   </Svg>
 );
 
+/** The food crawl: stops joined by a path. */
+export const RouteIcon = (p: Props) => (
+  <Svg {...p}>
+    <circle cx="6" cy="18.5" r="2" />
+    <circle cx="18" cy="5.5" r="2" />
+    <path d="M8 18.5h7.5a3.25 3.25 0 0 0 0-6.5h-7a3.25 3.25 0 0 1 0-6.5H16" />
+  </Svg>
+);
+
 export const LocateIcon = (p: Props) => (
   <Svg {...p}>
     <circle cx="12" cy="12" r="6.5" />

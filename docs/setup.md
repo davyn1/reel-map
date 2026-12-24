@@ -145,18 +145,19 @@ gh repo create $repo --private --add-readme --description "Nightly backups of th
 # A deploy key that can write to the backup repo and nothing else.
 ssh-keygen -t ed25519 -N '""' -C "food-map backup" -f "$env:TEMP\yums-backup-key"
 gh repo deploy-key add "$env:TEMP\yums-backup-key.pub" --repo $repo --allow-write --title "food-map nightly backup"
-Get-Content "$env:TEMP\yums-backup-key" -Raw | gh secret set BACKUP_DEPLOY_KEY
+# Passed as an argument: PowerShell changes line endings in a pipe, which breaks the key.
+gh secret set BACKUP_DEPLOY_KEY --body "$(Get-Content "$env:TEMP\yums-backup-key" -Raw)"
 Remove-Item "$env:TEMP\yums-backup-key", "$env:TEMP\yums-backup-key.pub"
 gh secret set BACKUP_REPO --body $repo
 # The token the Action shows the map. The same value goes to Fly and GitHub, and never on screen.
-$token = -join ((1..48) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+$token = python -c "import secrets; print(secrets.token_hex(32))"
 fly secrets set "FOOD_MAP_BACKUP_TOKEN=$token" --app <your-app>
 gh secret set FOOD_MAP_BACKUP_TOKEN --body $token
 Remove-Variable token
 gh workflow run backup.yml        # try it now; then check the backup repo
 ```
 
-`YUMS_MAP_URL` (the map's address) is shared with `wake.yml`.
+`YUMS_MAP_URL` (the map's address) is shared with `wake.yml`. With none of the other three secrets set, the job skips with a warning; with only some, it fails and names the missing ones.
 
 To restore from a backup: take `food_map.db` from the backup repo (or a downloaded zip), stop the app, put the file on the volume (`fly ssh sftp shell`, then `put food_map.db /data/food_map.db`), and start it again. Or start from an empty database and run `python -m app.backup restore` on `my-log.json` after importing the files in `exports/`.
 
